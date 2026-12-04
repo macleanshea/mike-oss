@@ -60,9 +60,11 @@ step is idempotent:
   `SUPABASE_SECRET_KEY`, `SUPABASE_PUBLISHABLE_KEY`,
   `POSTGRES_URL_NON_POOLING`) and derives `FRONTEND_URL` and `API_PUBLIC_URL`
   from the project's production domain (`VERCEL_PROJECT_PRODUCTION_URL`).
-- On a new database it loads `backend/schema.sql`; then it applies any pending
-  migration with `backend/scripts/migrate.sh`. A redeploy of a newer Mike
-  migrates the database the same way.
+- On a new database it loads `backend/schema.sql`, as one statement in one
+  transaction, so a start that Vercel stops part-way leaves the database new
+  rather than half built. Then it applies any pending migration with
+  `backend/scripts/migrate.sh`. A redeploy of a newer Mike migrates the
+  database the same way.
 - It creates the private `mike` Storage bucket and selects the Supabase
   Storage driver (`STORAGE_DRIVER=supabase`), unless `R2_ENDPOINT_URL` is set.
 - It generates `DOWNLOAD_SIGNING_SECRET` and `USER_API_KEYS_ENCRYPTION_SECRET`

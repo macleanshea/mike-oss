@@ -77,10 +77,24 @@ psql_db() {
   PGOPTIONS="-c client_min_messages=warning" psql -d "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 "$@"
 }
 
+# schema.sql goes to the server as one statement. Vercel stops an API
+# instance that is not listening within its startup timeout (about 30
+# seconds), and psql sends a file a statement at a time, which takes longer
+# than that from Vercel. An instance stopped part-way left tables without the
+# migration ledger, and schema.sql cannot be run a second time, so no later
+# start could finish the job. One DO block is one round trip and one
+# transaction: the schema is loaded whole or not at all.
+schema_once="$(mktemp)"
+{
+  printf 'do $mike_schema_load$ begin execute $mike_schema_sql$\n'
+  cat "$app_dir/schema.sql"
+  printf '\n$mike_schema_sql$; end $mike_schema_load$;\n'
+} > "$schema_once"
+
 # One session holds the lock while it decides whether the database is new and
 # loads schema.sql if so; a second instance waits here, then sees the schema.
 log "checking database schema"
-psql_db -v schema_file="$app_dir/schema.sql" <<'SQL'
+psql_db -v schema_file="$schema_once" <<'SQL'
 \o /dev/null
 -- Supabase's pooler drops PGOPTIONS, so quiet schema.sql's NOTICEs here.
 set client_min_messages = warning;
@@ -88,10 +102,13 @@ select pg_advisory_lock(2026111701);
 select to_regclass('public.user_profiles') is null as fresh \gset
 \if :fresh
   \echo 'vercel-start: new database, loading schema.sql'
+  -- An error would otherwise print the whole file back as its context.
+  \set SHOW_CONTEXT never
   \i :schema_file
 \endif
 select pg_advisory_unlock(2026111701);
 SQL
+rm -f "$schema_once"
 
 MIGRATIONS_DIR="$app_dir/migrations" bash "$app_dir/scripts/migrate.sh" up
 
