@@ -1263,6 +1263,25 @@ async function recordImportFailure(
     stage,
     error: safeError(error),
   });
+  // Diagnostic: safeError keeps only a category, which hides why a
+  // non-refusal failure happened. Log the error's name, a capped message,
+  // its cause's code and the top stack frames (no file contents or keys).
+  if (!isPlaybookRefusal(error) && error instanceof Error) {
+    const cause = (error as Error & { cause?: unknown }).cause as
+      | { code?: unknown; message?: unknown; name?: unknown }
+      | undefined;
+    log.warn("playbooks", "import failure detail", {
+      attemptId,
+      stage,
+      name: error.name,
+      message: error.message.slice(0, 300),
+      causeName: typeof cause?.name === "string" ? cause.name : undefined,
+      causeCode: typeof cause?.code === "string" ? cause.code : undefined,
+      causeMessage:
+        typeof cause?.message === "string" ? cause.message.slice(0, 300) : undefined,
+      stack: error.stack?.split("\n").slice(1, 7).map((line) => line.trim()),
+    });
+  }
   const message = playbookImportFailureMessage(stage, error);
   let recorded = false;
   try {
