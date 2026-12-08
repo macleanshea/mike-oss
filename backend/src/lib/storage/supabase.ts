@@ -147,7 +147,11 @@ export function createSupabaseStorageAdapter(): StorageAdapter {
       "SUPABASE_URL and SUPABASE_SECRET_KEY must be set for STORAGE_DRIVER=supabase",
 
     async uploadFile(key, content, contentType) {
-      await putObject(key, Buffer.from(content), contentType, content.byteLength);
+      // No explicit content-length: fetch derives it from a buffered body.
+      // Passing one here failed on Vercel with undici's "invalid
+      // content-length header" (UND_ERR_INVALID_ARG), so every server-side
+      // upload, such as a playbook import's stored source, failed.
+      await putObject(key, Buffer.from(content), contentType);
     },
 
     async uploadFileFromPath(key, filePath, contentType) {
